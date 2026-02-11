@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pencarian Nomor Surat</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        .header {
+            text-align: center;
+            color: #333;
+            margin-bottom: 30px;
+        }
+        .search-container {
+            background: white;
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            margin-bottom: 30px;
+        }
+        .search-form {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 15px;
+            align-items: end;
+        }
+        .form-group {
+            flex: 1;
+            min-width: 200px;
+        }
+        label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: 600;
+            color: #555;
+        }
+        input {
+            width: 100%;
+            padding: 12px;
+            border: 2px solid #ddd;
+            border-radius: 6px;
+            font-size: 16px;
+            transition: border-color 0.3s;
+        }
+        input:focus {
+            outline: none;
+            border-color: #4CAF50;
+        }
+        button {
+            background: #4CAF50;
+            color: white;
+            padding: 12px 30px;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 16px;
+            font-weight: 600;
+            transition: background 0.3s;
+        }
+        button:hover {
+            background: #45a049;
+        }
+        #results {
+            background: white;
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        .no-results {
+            text-align: center;
+            color: #888;
+            font-style: italic;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 20px;
+        }
+        th, td {
+            padding: 12px;
+            text-align: left;
+            border-bottom: 1px solid #ddd;
+        }
+        th {
+            background: #4CAF50;
+            color: white;
+            font-weight: 600;
+        }
+        tr:hover {
+            background: #f9f9f9;
+        }
+        .loading {
+            text-align: center;
+            color: #4CAF50;
+            font-style: italic;
+        }
+        @media (max-width: 768px) {
+            .search-form {
+                flex-direction: column;
+            }
+            .form-group {
+                min-width: auto;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>🔍 Pencarian Nomor Surat</h1>
+        <p>Cari surat menggunakan tanggal, nomor surat, atau perihal</p>
+    </div>
+
+    <div class="search-container">
+        <form id="searchForm" class="search-form">
+            <div class="form-group">
+                <label for="tanggal">Tanggal (contoh: 2024-01-15):</label>
+                <input type="date" id="tanggal" name="tanggal">
+            </div>
+            <div class="form-group">
+                <label for="nomor">Nomor Surat:</label>
+                <input type="text" id="nomor" name="nomor" placeholder="Masukkan nomor surat">
+            </div>
+            <div class="form-group">
+                <label for="perihal">Perihal:</label>
+                <input type="text" id="perihal" name="perihal" placeholder="Kata kunci perihal">
+            </div>
+            <button type="submit">Cari Surat</button>
+        </form>
+    </div>
+
+    <div id="results"></div>
+
+    <script>
+        const CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vT-Qmhm47zAi6PhxRiHKH_xZPNVtRtVhjElpGzaLcfHoXzz9W0dgs0qmHGZVH2TZYa0ehEdMZKyz40_/pub?output=csv';
+
+        let data = [];
+
+        // Fungsi parse CSV sederhana
+        function parseCSV(text) {
+            const rows = text.trim().split('\n').map(row => row.split(',').map(cell => cell.trim().replace(/"/g, '')));
+            const headers = rows[0];
+            return rows.slice(1).map(row => {
+                const obj = {};
+                headers.forEach((header, i) => {
+                    obj[header] = row[i] || '';
+                });
+                return obj;
+            }).filter(row => Object.values(row).some(val => val)); // Filter baris kosong
+        }
+
+        // Load data saat halaman dimuat
+        async function loadData() {
+            try {
+                const response = await fetch(CSV_URL);
+                if (!response.ok) {
+                    throw new Error('Gagal memuat data. Pastikan CSV publik.');
+                }
+                const csvText = await response.text();
+                data = parseCSV(csvText);
+                console.log('Data loaded:', data.length, 'rows');
+            } catch (error) {
+                console.error('Error loading CSV:', error);
+                document.getElementById('results').innerHTML = `
+                    <div class="no-results">
+                        <p>❌ Gagal memuat data dari spreadsheet.</p>
+                        <p>Pastikan Google Sheets sudah dipublikasikan sebagai CSV publik (File > Share > Publish to web > CSV > Publish).</p>
+                        <p>Set sharing ke "Anyone with the link" bisa view.</p>
+                    </div>
+                `;
+            }
+        }
+
+        // Fungsi pencarian
+        function searchSurat(query) {
+            if (!data.length) return [];
+
+            return data.filter(row => {
+                return (
+                    (!query.tanggal || row.Tanggal?.toLowerCase().includes(query.tanggal.toLowerCase())) ||
+                    (!query.nomor || row['Nomor Surat']?.toLowerCase().includes(query.nomor.toLowerCase())) ||
+                    (!query.perihal || row.Perihal?.toLowerCase().includes(query.perihal.toLowerCase()))
+                );
+            });
+        }
+
+        // Tampilkan hasil
+        function displayResults(results) {
+            const resultsDiv = document.getElementById('results');
+            if (results.length === 0) {
+                resultsDiv.innerHTML = '<div class="no-results">Tidak ditemukan surat yang sesuai dengan pencarian.</div>';
+                return;
+            }
+
+            let html = `
+                <h3>Ditemukan ${results.length} surat</h3>
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Tanggal</th>
+                            <th>Nomor Surat</th>
+                            <th>Nama/Perihal Surat</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+            `;
+            results.forEach(row => {
+                html += `
+                    <tr>
+                        <td>${row.Tanggal || ''}</td>
+                        <td>${row['Nomor Surat'] || ''}</td>
+                        <td>${row.Perihal || row.Nama || ''}</td>
+                    </tr>
+                `;
+            });
+            html += '</tbody></table>';
+            resultsDiv.innerHTML = html;
+        }
+
+        // Event listener form
+        document.getElementById('searchForm').addEventListener('submit', (e) => {
+            e.preventDefault();
+            const formData = new FormData(e.target);
+            const query = Object.fromEntries(formData);
+            
+            // Bersihkan query kosong
+            Object.keys(query).forEach(key => {
+                if (!query[key]) delete query[key];
+            });
+
+            if (Object.keys(query).length === 0) {
+                document.getElementById('results').innerHTML = '<div class="no-results">Masukkan minimal satu kriteria pencarian.</div>';
+                return;
+            }
+
+            const resultsDiv = document.getElementById('results');
+            resultsDiv.innerHTML = '<div class="loading">🔄 Sedang mencari...</div>';
+
+            setTimeout(() => {
+                const results = searchSurat(query);
+                displayResults(results);
+            }, 500);
+        });
+
+        // Load data saat halaman dimuat
+        loadData();
+    </script>
+</body>
+</html>
